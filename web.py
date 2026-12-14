@@ -163,6 +163,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/health/ready":
             self._handle_readiness()
             return
+        if path == "/api/news/candidates":
+            self._handle_news_candidates()
+            return
         if not self._require_auth():
             return
 
@@ -510,6 +513,54 @@ class AdminHandler(BaseHTTPRequestHandler):
             self._json({"ready": True}, 200)
         else:
             self._json({"ready": False, "reason": "scheduler not yet started or stale"}, 503)
+
+    def _handle_news_candidates(self):
+        """Версионная выдача кандидатов для SEO Завода (token-авторизация).
+
+        Маршрут стоит до проверки веб-сессии: у Завода нет cookie, только
+        X-Sync-Token. Без настроенного токена маршрут выключен (503), с
+        неверным — 401. Токен сравнивается в постоянное время.
+        """
+        from storage import news_sync
+
+        expected = (os.getenv("NEWS_SYNC_TOKEN") or "").strip()
+        provided = (self.headers.get("X-Sync-Token") or "").strip()
+        if not expected:
+            self._json({"error": "sync disabled: NEWS_SYNC_TOKEN is not set"}, 503)
+            return
+        try:
+            authorized = bool(provided) and hmac.compare_digest(
+                provided.encode("utf-8"), expected.encode("utf-8")
+            )
+        except Exception:
+            authorized = False
+        if not authorized:
+            self._json({"error": "unauthorized"}, 401)
+            return
+
+        qs = parse_qs(urlparse(self.path).query)
+        raw_limit = (qs.get("limit") or [str(news_sync.DEFAULT_LIMIT)])[0]
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            self._json({"error": "limit must be an integer"}, 400)
+            return
+        if not 1 <= limit <= news_sync.MAX_LIMIT:
+            self._json({"error": f"limit must be between 1 and {news_sync.MAX_LIMIT}"}, 400)
+            return
+
+        try:
+            payload = news_sync.build_candidates(
+                cursor=(qs.get("cursor") or [None])[0],
+                limit=limit,
+                since=(qs.get("since") or [None])[0],
+                updated_since=(qs.get("updated_since") or [None])[0],
+            )
+        except Exception:  # noqa: BLE001 — наружу не отдаём текст исключения
+            logger.exception("news candidates failed")
+            self._json({"error": "candidates failed"}, 500)
+            return
+        self._json(payload)
 
     def _serve_diag(self):
         """Публичный диагностический endpoint — проверка БД и парсинга."""
