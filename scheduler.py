@@ -156,7 +156,8 @@ def parse_all_sources():
 # Separate ingestion for the noon SEO Krot slot. Reuse the normal DB/journal
 # path but do not trigger global auto-review, Telegram, or any publishing.
 _SEO_NOON_RSS = (
-    "Google Search Status", "Google Search Central", "Bing Webmaster Blog",
+    "Google Search Status", "Google Search Central", "Google Search Docs Updates",
+    "Bing Webmaster Blog",
     "Search Engine Roundtable", "Search Engine Land", "Search Engine Journal",
 )
 

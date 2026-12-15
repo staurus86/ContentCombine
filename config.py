@@ -299,6 +299,7 @@ SOURCES = [
     {"name": "Ecosia Blog", "type": "rss", "url": "https://blog.ecosia.org/rss/", "interval": 120},
     {"name": "Google Keyword Search", "type": "rss", "url": "https://blog.google/products/search/rss/", "interval": 60},
     {"name": "Google Search Central", "type": "rss", "url": "https://developers.google.com/search/blog/feed.xml", "interval": 60},
+    {"name": "Google Search Docs Updates", "type": "rss", "url": "https://developers.google.com/search/updates/search_docs_updates.rss", "interval": 60},
     {"name": "Google Search Central YouTube", "type": "rss", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCWf2ZlNsCGDS89VBF_awNvA", "interval": 120},
     {"name": "Google Search Status", "type": "rss", "url": "https://status.search.google.com/en/feed.atom", "interval": 30},
     # Hacker News по поисковой тематике. hnrss/Algolia НЕ поддерживает OR (проверено:

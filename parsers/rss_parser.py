@@ -121,6 +121,14 @@ def parse_rss_source(source: dict):
     либо None при сбое фида (сбой уже записан в source_health)."""
     name = source["name"]
     url = source["url"]
+    from parsers import google_search_docs
+    if name == google_search_docs.NAME or url == google_search_docs.FEED:
+        try:
+            return google_search_docs.ingest(source, days=MAX_AGE_DAYS)
+        except Exception as exc:
+            logger.error("Search Docs RSS failed: %s", exc)
+            _record_failure(name, exc)
+            return None
     count = 0
 
     # Фид снят с сайта, а запрос увело редиректом на обычную страницу. feedparser

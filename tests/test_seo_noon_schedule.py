@@ -8,7 +8,7 @@ import scheduler as app
 def test_seo_noon_scope_and_no_review(monkeypatch):
     cfg = app.config.SOURCES
     selected = [s for s in cfg if s["name"] in app._SEO_NOON_RSS]
-    assert len(selected) == len(app._SEO_NOON_RSS) == 6
+    assert len(selected) == len(app._SEO_NOON_RSS) == 7
     assert {s["type"] for s in selected} == {"rss"}
     mocked = Mock(return_value=4)
     monkeypatch.setattr(app, "_parse_source_list", mocked)

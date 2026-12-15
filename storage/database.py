@@ -683,9 +683,11 @@ def normalize_ts(date_str, fallback_iso: str) -> str:
 
 def insert_news(source: str, url: str, title: str, h1: str = "",
                 description: str = "", plain_text: str = "", published_at: str = "",
-                image_count: int = 0):
-    news_id = _news_id(url)
-    if news_exists(url):
+                image_count: int = 0, *, identity_url=None):
+    # Some dated changelogs reuse the same public document across updates.
+    key_url = identity_url or url
+    news_id = _news_id(key_url)
+    if news_exists(key_url):
         return None
 
     conn = get_connection()
