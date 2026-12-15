@@ -296,3 +296,14 @@ def test_seo_storylines_token_gate_and_no_background_warmup(api, base_url, monke
     assert calls == [{"days": 7, "seo_only": True, "warm_translations": False}]
     assert dashboard._seo_relevant({"title": "Яндекс показал MCP Commerce для Алисы"})
     assert not dashboard._seo_relevant({"title": "Новая видеокарта и игры на выходных"})
+
+def test_seo_storyline_named_product_links_distinct_headlines():
+    from api.dashboard import _seo_story_pairs
+    def row(title,source,lead='',day='2026-12-11'):
+        return dict(title=title,source=source,lead=lead,published_ts=day)
+    a=row('Яндекс откроет интернет-магазинам продажи через чат с Алисой AI','PPC','Яндекс опубликовал MCP Commerce')
+    b=row('Яндекс представил MCP Commerce для подключения интернет-магазинов к Алисе AI','SEOnews')
+    c=row('Директ обновил рекламу в Поиске','Other')
+    d=row('Как подключить магазин к Алисе AI через MCP Commerce','Guide')
+    e=row(b['title'],'Old press',day='2026-12-01')
+    assert _seo_story_pairs([a,b,c,d,e]) == [(0,1,0.8)]

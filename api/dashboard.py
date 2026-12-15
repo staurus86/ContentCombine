@@ -224,7 +224,32 @@ def get_ops_dashboard():
 def _seo_relevant(item):
     import re
     content = " ".join(str(item.get(k) or "") for k in ("title", "lead")).casefold()
-    return bool(re.search(r"яндекс.?вебмастер|алис[аеуы]|bing|copilot|гуглбот|googlebot|search console|ai overview|ai mode|ранжир|индексац|поисков.. выдач|выдач.{0,14}яндекс|поиск.{0,20}яндекс|seo|schema\.org|search ranking|core update|spam update|indexnow|geo.{0,14}поиск|mcp commerce", content))
+    return bool(re.search(r"яндекс.?вебмастер|алис(?:[аеуы]|ой)|bing|copilot|гуглбот|googlebot|search console|ai overview|ai mode|ранжир|индексац|поисков.. выдач|выдач.{0,14}яндекс|поиск.{0,20}яндекс|seo|schema\.org|search ranking|core update|spam update|indexnow|geo.{0,14}поиск|mcp commerce", content))
+
+
+def _seo_story_pairs(items):
+    # A rare product name can be absent from one headline; match the named
+    # rollout, not the broad word "Alice" or a related ad program.
+    import re
+    from datetime import date
+    hits = []
+    for i, item in enumerate(items):
+        title = str(item.get("title") or "").casefold()
+        hint = title + " " + str(item.get("lead") or "").casefold()
+        named = "mcp commerce" in hint and ("алис" in hint or "alice" in hint)
+        head = ("алис" in title or "alice" in title or "mcp commerce" in title) and any(
+            x in title for x in ("магазин", "каталог", "продаж", "commerce", "товар"))
+        if not (named and head and item.get("source")):
+            continue
+        if re.search(r"вебинар|курс|гайд|как настроить|как подключить", title):
+            continue
+        try:
+            d = date.fromisoformat(str(item.get("published_ts") or "")[:10])
+        except ValueError:
+            continue
+        hits.append((i, item["source"], d))
+    return [(i, j, 0.8) for at, (i, a, d) in enumerate(hits) for j, b, e in hits[at+1:]
+            if a != b and abs((d-e).days) <= 3]
 
 
 def get_storylines(days: int = 3, *, seo_only: bool = False, warm_translations: bool = True):
@@ -315,6 +340,8 @@ def get_storylines(days: int = 3, *, seo_only: bool = False, warm_translations: 
         # «Что известно про июльский апдейт» по одним заголовкам не склеивались.
         cluster_texts = [f"{t} {(n.get('lead') or '')}" for t, n in zip(cluster_titles, news_list)]
         pairs = tfidf_similarity(cluster_titles, cluster_texts, floor=0.15, pair_threshold=0.28)
+        if seo_only:
+            pairs.extend(_seo_story_pairs(news_list))
         groups = build_groups(news_list, pairs)
 
         # Вчерашний снимок — база для расчёта прироста источников.
