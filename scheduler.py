@@ -157,7 +157,7 @@ def parse_all_sources():
 # path but do not trigger global auto-review, Telegram, or any publishing.
 _SEO_NOON_RSS = (
     "Google Search Status", "Google Search Central", "Google Search Docs Updates",
-    "Bing Webmaster Blog",
+    "Bing Webmaster Blog", "Yandex Webmaster RU", "RU: SEOnews", "RU: ppc.world",
     "Search Engine Roundtable", "Search Engine Land", "Search Engine Journal",
 )
 

@@ -269,3 +269,30 @@ def test_news_delivery_journal_available(raw_api: Path):
     news_migrations.migrate_sqlite(raw_api)
     _open(raw_api)
     assert news_delivery.journal_available(db.get_connection()) is True
+
+def test_seo_storylines_token_gate_and_no_background_warmup(api, base_url, monkeypatch):
+    from api import dashboard
+    from storage import seo_storylines
+    monkeypatch.setattr(seo_storylines, "_cached", None)
+    monkeypatch.setattr(seo_storylines, "_deadline", 0)
+    calls = []
+    def build(**kwargs):
+        calls.append(kwargs)
+        return {"storylines": [{"sources": ["news1", "news2"], "max_viral": 25, "phase": "emerging"}], "total_news": 2}
+    monkeypatch.setattr(dashboard, "get_storylines", build)
+    monkeypatch.setenv("NEWS_SYNC_TOKEN", "test-token")
+    def request(token):
+        req = urllib.request.Request(base_url + "/api/news/storylines", headers={"X-Sync-Token": token})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+    assert request("bad")[0] == 401 and calls == []
+    status, payload = request("test-token")
+    assert status == 200 and payload["version"] == "seo-storylines/v1"
+    assert payload["storylines"][0]["max_viral"] == 25
+    assert request("test-token")[1] == payload
+    assert calls == [{"days": 7, "seo_only": True, "warm_translations": False}]
+    assert dashboard._seo_relevant({"title": "Яндекс показал MCP Commerce для Алисы"})
+    assert not dashboard._seo_relevant({"title": "Новая видеокарта и игры на выходных"})

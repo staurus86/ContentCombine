@@ -221,7 +221,13 @@ def get_ops_dashboard():
         cur.close()
 
 
-def get_storylines(days: int = 3):
+def _seo_relevant(item):
+    import re
+    content = " ".join(str(item.get(k) or "") for k in ("title", "lead")).casefold()
+    return bool(re.search(r"яндекс.?вебмастер|алис[аеуы]|bing|copilot|гуглбот|googlebot|search console|ai overview|ai mode|ранжир|индексац|поисков.. выдач|выдач.{0,14}яндекс|поиск.{0,20}яндекс|seo|schema\.org|search ranking|core update|spam update|indexnow|geo.{0,14}поиск|mcp commerce", content))
+
+
+def get_storylines(days: int = 3, *, seo_only: bool = False, warm_translations: bool = True):
     """Return clustered news storylines from last N days."""
     conn = get_connection()
     cur = conn.cursor()
@@ -250,6 +256,9 @@ def get_storylines(days: int = 3):
             news_list = [dict(zip(columns, r)) for r in cur.fetchall()]
         else:
             news_list = [dict(r) for r in cur.fetchall()]
+
+        if seo_only:
+            news_list = [row for row in news_list if _seo_relevant(row)]
 
         if len(news_list) < 2:
             return {"storylines": [], "total_news": len(news_list)}
@@ -283,7 +292,7 @@ def get_storylines(days: int = 3):
                     tr.get(t, t) if (n.get("source") or "").startswith(_NON_EN) else t
                     for t, n in zip(titles, news_list)
                 ]
-                if missing:
+                if missing and warm_translations:
                     import threading
 
                     def _warm(batch=missing):
@@ -387,7 +396,7 @@ def get_storylines(days: int = 3):
                     pass
             trig_counts = Counter()
             for t in all_triggers:
-                label = t.get("label") or t.get("trigger") or t.get("name") or (t if isinstance(t, str) else "")
+                label = (t.get("label") or t.get("trigger") or t.get("name") or "") if isinstance(t, dict) else (t if isinstance(t, str) else "")
                 if label:
                     trig_counts[label] += 1
             top_triggers = [name for name, _ in trig_counts.most_common()]
@@ -416,7 +425,10 @@ def get_storylines(days: int = 3):
             })
 
         # Растущие сюжеты вперёд: скорость важнее накопленного объёма.
-        storylines.sort(key=lambda s: (-(s.get("delta_sources") or 0), -s["count"], -s["avg_score"]))
+        if seo_only:
+            storylines.sort(key=lambda s: (-(s.get("delta_sources") or 0), -len(s["sources"]), -s["max_viral"], -s["avg_score"]))
+        else:
+            storylines.sort(key=lambda s: (-(s.get("delta_sources") or 0), -s["count"], -s["avg_score"]))
         return {"storylines": storylines[:50], "total_news": len(news_list)}
     except Exception as e:
         logger.error("Storylines error: %s", e)

@@ -163,8 +163,8 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/health/ready":
             self._handle_readiness()
             return
-        if path == "/api/news/candidates":
-            self._handle_news_candidates()
+        if path in ("/api/news/candidates", "/api/news/storylines"):
+            self._handle_news_candidates(storylines=path.endswith("/storylines"))
             return
         if not self._require_auth():
             return
@@ -514,7 +514,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         else:
             self._json({"ready": False, "reason": "scheduler not yet started or stale"}, 503)
 
-    def _handle_news_candidates(self):
+    def _handle_news_candidates(self, *, storylines=False):
         """Версионная выдача кандидатов для SEO Завода (token-авторизация).
 
         Маршрут стоит до проверки веб-сессии: у Завода нет cookie, только
@@ -539,6 +539,14 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
 
         qs = parse_qs(urlparse(self.path).query)
+        if storylines:
+            try:
+                from storage.seo_storylines import build_storylines
+                self._json(build_storylines())
+            except Exception:
+                logger.exception("SEO storylines lookup failed")
+                self._json({"error": "storylines unavailable"}, 503)
+            return
         raw_limit = (qs.get("limit") or [str(news_sync.DEFAULT_LIMIT)])[0]
         try:
             limit = int(raw_limit)
