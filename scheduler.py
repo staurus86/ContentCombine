@@ -47,7 +47,7 @@ _PARSE_FAILED = object()
 _PARSE_LOCK = threading.Lock()
 
 
-def _parse_source_list(sources, label: str):
+def _parse_source_list(sources, label: str, *, auto_review=True):
     """Parse the given list of sources. Error-isolated per source.
 
     Serialized: if a parse cycle is already running, this call is skipped so
@@ -60,12 +60,14 @@ def _parse_source_list(sources, label: str):
         logger.info("[%s] Parse cycle already running — skipping overlapping run", label)
         return 0
     try:
-        return _parse_source_list_locked(sources, label, watchdog, source_health, run_with_timeout)
+        return _parse_source_list_locked(
+            sources, label, watchdog, source_health, run_with_timeout, auto_review=auto_review
+        )
     finally:
         _PARSE_LOCK.release()
 
 
-def _parse_source_list_locked(sources, label, watchdog, source_health, run_with_timeout):
+def _parse_source_list_locked(sources, label, watchdog, source_health, run_with_timeout, *, auto_review=True):
     total = 0
     failed = 0
 
@@ -132,7 +134,7 @@ def _parse_source_list_locked(sources, label, watchdog, source_health, run_with_
 
     gc.collect()
 
-    if total > 0:
+    if total > 0 and auto_review:
         try:
             _auto_review_new()
         except Exception as e:
@@ -149,6 +151,33 @@ def parse_sources(interval_min: int):
 def parse_all_sources():
     """Parse ALL configured sources — used by the adaptive cadence controller."""
     return _parse_source_list(list(config.SOURCES), "all")
+
+
+# Separate ingestion for the noon SEO Krot slot. Reuse the normal DB/journal
+# path but do not trigger global auto-review, Telegram, or any publishing.
+_SEO_NOON_RSS = (
+    "Google Search Status", "Google Search Central", "Bing Webmaster Blog",
+    "Search Engine Roundtable", "Search Engine Land", "Search Engine Journal",
+)
+
+
+def parse_seo_noon_sources():
+    by_name = {s["name"]: s for s in config.SOURCES
+               if s.get("name") in _SEO_NOON_RSS and s.get("type") == "rss"}
+    missing = [name for name in _SEO_NOON_RSS if name not in by_name]
+    if missing:
+        logger.warning("[seo-noon] Missing configured RSS sources: %s", ", ".join(missing))
+    sources = [by_name[name] for name in _SEO_NOON_RSS if name in by_name]
+    if not sources:
+        return 0
+    return _parse_source_list(sources, "seo-noon", auto_review=False)
+
+
+def _register_seo_noon_job(scheduler):
+    scheduler.add_job(
+        parse_seo_noon_sources, "cron", hour=12, minute=0, timezone="Europe/Moscow",
+        id="seo_noon_parse", max_instances=1, coalesce=True, misfire_grace_time=300,
+    )
 
 
 _LAST_FULL_PARSE = None
@@ -275,6 +304,7 @@ def start_scheduler():
     # циклам наслаиваться, если полный обход источников длится дольше одного тика.
     scheduler.add_job(adaptive_parse_tick, "interval", minutes=config.PARSE_ACTIVE_MIN,
                       id="adaptive_parse", max_instances=1, coalesce=True)
+    _register_seo_noon_job(scheduler)
 
     # Тексты чистит архиватор (ниже, archive_old_news) — он сперва кладёт статью
     # в Sheets и только потом обнуляет. cleanup_old_plaintext стирал без копии и
